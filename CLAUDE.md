@@ -16,11 +16,16 @@ uv sync --frozen --extra browser --extra dev --extra markdown
 source .venv/bin/activate
 uv run playwright install chromium
 
-uv run pytest                     # all tests (e2e excluded by default)
-uv run pytest --cov               # with coverage
-uv run pytest tests/e2e -m e2e    # e2e (requires auth)
-uv run notebooklm --help          # CLI
+uv run pytest                          # all tests (e2e excluded by default)
+uv run pytest --cov                    # with coverage
+uv run pytest "tests/unit/test_x.py::test_y"  # a single test (node id)
+uv run pytest -m "not repo_lint"       # skip slow repo-wide audits locally (CI still runs them)
+uv run pytest tests/e2e -m e2e         # e2e (requires auth)
+NOTEBOOKLM_VCR_RECORD=1 uv run pytest -m vcr   # (re)record integration cassettes
+uv run notebooklm --help               # CLI
 ```
+
+Test markers (`pyproject.toml`): `e2e`, `vcr`, `variants`, `readonly`, `characterization`, `repo_lint` (slow repo-wide audits). Global per-test timeout is 60 s (`@pytest.mark.timeout` to override).
 
 ## Before Pushing
 
@@ -30,6 +35,13 @@ The pre-commit hook runs ruff (format + lint) on staged files. Also run these ma
 uv run mypy src/notebooklm --ignore-missing-imports
 uv run pytest
 ```
+
+### Repo-specific CI gates (non-obvious, all merge-blocking)
+
+- **Structure-doc freshness** — adding/moving/removing a module under `src/notebooklm/` requires updating the `### Repository Structure` tree in `docs/architecture.md` (or its "Intentional Omissions" list); `scripts/check_claude_md_freshness.py` fails otherwise. (The tree lives in the architecture doc, not here — CLAUDE.md is kept slim by design.)
+- **`_app/` boundary** — `_app/` must not import `click` / `rich` / `fastmcp` / `fastapi` or the sibling `cli` / `server` / `rpc` packages (ADR-0021; `tests/_guardrails/test_app_boundary.py`).
+- **Coverage floors** — global `fail_under = 90` plus per-file minimums in `[tool.notebooklm.per_file_coverage_floors]` (`pyproject.toml`), enforced by `scripts/check_coverage_thresholds.py`.
+- **Public-API compat** — changes to the exported surface are gated by `scripts/audit_public_api_compat.py` against `scripts/api-compat-allowlist.json`.
 
 ## Architecture
 
